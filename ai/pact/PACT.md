@@ -1,7 +1,7 @@
 # Protocol for Agent Coordination and Tasks
 
 > Version: 2.1
-> Updated: 2026-12-17 01:10:00 UTC+00:00
+> Updated: 2026-12-17 01:40:00 UTC+00:00
 > Status: release prepared
 > Purpose: project maintenance for AI-assisted development
 > Release title: improved workflow and project syncronization
@@ -1125,12 +1125,18 @@ repository registers. Options:
 | `--repo <path>` | repository to check (default: current directory) |
 | `--with <path>` | add a sibling repository to the workspace (repeatable) |
 | `--workspace <dir>` | add every folder in `<dir>` that has `ai/docs` |
+| `--all` | also report repository rules for every sibling, not only `--repo` |
+| `--rule <id>` | run only the named rule (repeatable) |
 | `--sparc <path>`, `--pact <path>` | reference packages for version rules |
 | `--range <base>..<head>` | change range for the docs-first rules |
 | `--baseline <file>` | known findings (default `ai/pact/context/conformance/BASELINE.json`) |
 | `--update-baseline` | write current findings as the baseline (owner decision only) |
 | `--json`, `--md <file>` | machine report; Markdown report for CI summaries |
 | `--strict` | warnings also fail the run |
+
+Workspace rules report only findings that involve the checked repository,
+unless `--all` is given. The SPARC and PACT repositories found in the
+workspace are used as reference packages, not checked as projects.
 
 Exit code `0` means no new failure; `1` means at least one new failure; `2`
 means the runner could not run.
