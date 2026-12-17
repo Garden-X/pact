@@ -58,8 +58,9 @@ async function main() {
   // reference packages default to the workspace copies of Garden-X/sparc and Garden-X/pact
   for (const [k, name, probe] of [['sparcRef', 'sparc', 'SPARC.md'], ['pactRef', 'pact', 'ai/pact/PACT.md']]) {
     if (opts[k]) continue;
-    const r = ws.repos.find((x) => x.name.toLowerCase() === name && fs.existsSync(path.join(x.root, probe)));
-    if (r) opts[k] = r.root;
+    const cands = [...ws.repos.map((x) => x.root), ...opts.workspace.map((d) => path.join(d, name)), ...opts.with];
+    const hit = cands.find((root) => path.basename(path.resolve(root)).toLowerCase() === name && fs.existsSync(path.join(root, probe)));
+    if (hit) opts[k] = path.resolve(hit);
   }
   // the protocol repositories are references, not checked projects
   ws.repos = ws.repos.filter((r) => r === ws.main || !['sparc', 'pact'].includes(r.name.toLowerCase()));
@@ -84,4 +85,4 @@ async function main() {
   return s.newFails || (opts.strict && s.newWarns) ? 1 : 0;
 }
 
-main().then((code) => process.exit(code), (e) => { console.error(`runner error: ${e.stack || e}`); process.exit(2); });
+main().then((code) => { process.exitCode = code; }, (e) => { console.error(`runner error: ${e.stack || e}`); process.exitCode = 2; });

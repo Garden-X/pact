@@ -37,7 +37,7 @@ const schema = (app, fields = '{ id: { type: "string" } }', extra = '') => `expo
 function app(name, opts = {}) {
   const d = `ai/docs/${name}`;
   return {
-    [`${d}/map/MAP.md`]: md('map', opts.mapMeta || '') + (opts.mapExtra || '\n- `src/` code\n'),
+    [`${d}/map/MAP.md`]: md('map', opts.mapMeta || '').replace('## CURRENT\n\nok', '## CURRENT\n\nok\n' + (opts.mapExtra || '\n- `src/` code\n')),
     [`${d}/logic/LOGIC.md`]: md('logic'),
     [`${d}/schema/SCHEMA.ts`]: opts.schema || schema(name),
     [`${d}/changes/LOG.md`]: md('log').replace('## CURRENT\n\nok', '## CURRENT\n\n### 2026-12-17\n\n- started'),
@@ -89,9 +89,10 @@ const bad = repo('bad', {
   'ai/sparc/SPARC.md': '# SPARC\n\n> Version: 01.03\n',
   'ai/pact/PACT.md': '# PACT\n\n> Version: draft\n',
   'ai/docs/PLATFORM-LOGIC.md': '# Platform\n\n## META\n\n- updated: yesterday\n',
-  'ai/docs/a/map/MAP.md': md('map') + '\n- `src/missing/` gone\n' + 'x\n'.repeat(1001),
+  'ai/docs/a/map/MAP.md': md('map').replace('## CURRENT\n\nok', '## CURRENT\n\n- `lib/missing/` gone\n') + 'x\n'.repeat(1001),
   'ai/docs/a/logic/LOGIC.md': md('logic'),
-  'ai/docs/a/schema/SCHEMA.ts': `import x from "y";\nexport const schema = { meta: { updated: "${STAMP}", version: "1" }, purpose: "a", entities: { N: { fields: { o: { type: "ref", ref: "Missing" } } } }, gaps: [], runtimeArtifacts: ["src/nowhere.ts"] } as const;\n`,
+  'ai/docs/a/schema/SCHEMA.ts': `export const schema = { meta: { updated: "${STAMP}", version: "1" }, purpose: "a", entities: { N: { fields: { o: { type: "ref", ref: "Missing" } } } }, gaps: [], runtimeArtifacts: ["src/nowhere.ts"] } as const;\n`,
+  'ai/docs/c/schema/SCHEMA.ts': `import x from "y";\nexport const schema = {};\n`,
   'ai/docs/a/changes/LOG.md': md('log').replace('## CURRENT\n\nok', '## CURRENT\n\nfree text'),
   'ai/docs/a/changes/daily/2026-12-17.x.log.md': '### Request: q\n\n- Actor: t\n',
   'docs/guide.md': '# guide\n',
@@ -141,7 +142,7 @@ expect('cross', x, 'SPARC-X01', 'warn');
 expect('cross', x, 'SPARC-X02', 'fail');
 expect('cross', x, 'SPARC-X03', 'fail');
 const xs = run(child);
-expect('cross without siblings', xs, 'SPARC-X03', 'pass');
+expect('cross without siblings', xs, 'SPARC-X03', 'fail'); // its own notes copy lacks Gone
 expect('cross without siblings', xs, 'SPARC-X02', 'skip');
 
 // 6. project rules

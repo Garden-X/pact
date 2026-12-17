@@ -1,6 +1,7 @@
 // SPARC 01.07 Conformance: single-repository rules SPARC-C01..C11.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { DOCS_ROOT, STAMP_RE, exists, isDir, read, readIf, lines, globRe } from './util.mjs';
 import { meta, frontMatter, headings, section, codeSpans } from './md.mjs';
 import { loadSchema, repoHas } from './workspace.mjs';
@@ -9,6 +10,19 @@ const REQUIRED = ['map/MAP.md', 'logic/LOGIC.md', 'schema/SCHEMA.ts', 'changes/L
 const FILE_EXT = /\.(md|mdx|ts|tsx|mts|cts|js|mjs|cjs|jsx|json|jsonl|kt|kts|java|rs|toml|ya?ml|sql|css|scss|html|svg|png|jpe?g|webp|gif|ico|sh|ps1|py|gradle|xml|pro|txt|lock|wgsl|glsl|vue|svelte|go|properties|env|example|csv|tsv|wasm|bin|gltf|glb|ini|cfg|conf|dockerfile|bat|cmd|zip|pdf)$/i;
 const ENTRY_MD = /^(README|AGENTS|CLAUDE|LICENSE|NOTICE|CHANGELOG|THIRD-PARTY-NOTICES|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)(\.[\w-]+)?\.md$/i;
 const NOT_INVENTORY = [/^ai\//, /(^|\/)node_modules\//, /(^|\/)(dist|build|out|target|\.next|coverage)\//, /(^|\/)(third_party|vendor)\//, /(^|\/)\.git\//, /(^|\/)(package-lock\.json|Cargo\.lock|pnpm-lock\.yaml|yarn\.lock|gradle-wrapper\.jar)$/];
+
+const NOT_CURRENT_HEAD = /\b(GAPS|planned|plan|target|future|roadmap|excluded|ignored|not tracked|superseded|retired|legacy|removed|history|migration)\b/i;
+const NOT_CURRENT_LINE = /\b(planned|target|not (yet )?(present|exist|created|mounted|built|tracked)|do(es)? not exist|not yet|no longer|superseded|retired|removed|deleted|excluded|ignored|legacy|formerly|previous(ly)?|after split|until (migrated|moved)|will be|to be (created|added|built))\b/i;
+const ROUTE_LINE = /\b(routes?|routing|endpoints?|URL|URLs|path is|redirects?|aliases|GET|POST|PUT|PATCH|DELETE|proxies|landing|page at)\b/;
+const _ign = new Map();
+function isIgnored(repo, rel) {
+  const k = `${repo.root}|${rel}`;
+  if (_ign.has(k)) return _ign.get(k);
+  let r = false;
+  try { execFileSync('git', ['-C', repo.root, 'check-ignore', '-q', '--no-index', rel.replace(/^\//, '')], { stdio: 'ignore' }); r = true; } catch { r = false; }
+  _ign.set(k, r);
+  return r;
+}
 
 function liveMarkdown(repo, app) {
   const out = [];
@@ -51,8 +65,26 @@ export function mapPaths(repo, app, rel) {
     return cur;
   };
   const out = [];
+  const allLines = lines(text);
+  // Sections that describe what is not (yet) there are not checked: GAPS,
+  // planned/target/excluded/superseded headings, and lines that say so.
+  const skipSection = (line) => {
+    let cur = null;
+    for (const h of hs) { if (h.line > line) break; if (h.level <= 2) cur = null; if (NOT_CURRENT_HEAD.test(h.title)) cur = h.level; else if (cur !== null && h.level <= cur) cur = null; }
+    return cur !== null;
+  };
+  const mapDir = path.posix.dirname(rel);
   for (const s of spans) {
     let t = s.text.trim().replace(/[),.;:]+$/, '');
+    if (t === '/' || t === '.' || t === './') continue;
+    if (/^(\*\.)?[\w-]+(\.[\w-]+)*\.[a-z]{2,}\//i.test(t) && !repoHas(repo, t.split('/')[0])) continue; // host name
+    if (skipSection(s.line) || NOT_CURRENT_LINE.test(allLines[s.line - 1] || '')) continue;
+    if (/^\.\.?\//.test(t)) {
+      const r = path.posix.normalize(`${mapDir}/${t}`).replace(/\/$/, '');
+      out.push({ token: s.text, line: s.line, ok: repoHas(repo, r) || isIgnored(repo, r), resolved: r, glob: false });
+      continue;
+    }
+    if (t.startsWith('/') && ROUTE_LINE.test(allLines[s.line - 1] || '') && !t.startsWith('/ai/')) continue;
     if (/\s/.test(t) || /^[a-z]+:\/\//i.test(t) || /[<>{}$|"'=@]/.test(t) || t.startsWith('-')) continue;
     if (/(…|\.\.\.)/.test(t) && !aliases.some((a) => t.startsWith(`${a.alias}/`))) continue;
     if (!t.includes('/') && !FILE_EXT.test(t)) continue;
@@ -71,12 +103,17 @@ export function mapPaths(repo, app, rel) {
     const plausible = t.includes('*') ? true : bases.some((b) => repoHas(repo, b + head)) || (!t.includes('/') && FILE_EXT.test(t));
     if (!plausible) continue;
     let ok = false; let resolved = null;
-    if (t.includes('*')) {
+    if (/\/\*$/.test(t) && !t.slice(0, -2).includes('*')) {
+      for (const b of bases) if (repoHas(repo, b + t.slice(0, -2))) { ok = true; resolved = b + t.slice(0, -2); break; }
+    } else if (t.includes('*')) {
       for (const b of bases) {
         const re = globRe((b + t).replace(/\/$/, ''));
         const hit = repo.files.find((f) => re.test(f));
         if (hit) { ok = true; resolved = b + t; break; }
       }
+      if (!ok) { const re = globRe(`**/${t.replace(/\/$/, '')}`); const hit = repo.files.find((f) => re.test(f)); if (hit) { ok = true; resolved = `**/${t}`; } }
+    } else if (!t.includes('/') && /\.json$/i.test(t)) {
+      continue;
     } else if (!t.includes('/')) {
       // bare file name: anywhere in the repository
       const hit = repo.files.find((f) => f === t || f.endsWith(`/${t}`));
@@ -84,7 +121,14 @@ export function mapPaths(repo, app, rel) {
       else if (scope && repoHas(repo, scope.full.replace(/\/$/, '') + '/' + t)) { ok = true; resolved = scope.full + '/' + t; }
     } else {
       for (const b of bases) if (repoHas(repo, b + t)) { ok = true; resolved = (b + t).replace(/\/$/, ''); break; }
+      if (!ok) {
+        // a relative path named under a parent the map gives elsewhere (e.g. a crate's tests/x.rs)
+        const tt = t.replace(/\/$/, '');
+        const hit = repo.files.find((f) => f.endsWith(`/${tt}`) || f.includes(`/${tt}/`));
+        if (hit) { ok = true; resolved = hit.endsWith(`/${tt}`) ? hit : hit.slice(0, hit.indexOf(`/${tt}/`) + tt.length + 1); }
+      }
     }
+    if (!ok && !t.includes('*') && isIgnored(repo, t)) continue;
     out.push({ token: s.text, line: s.line, ok, resolved, glob: t.includes('*') });
   }
   return out;
@@ -187,7 +231,7 @@ export const sparcRules = [
         const s = loadSchema(repo, app);
         if (!s.schema) continue;
         for (const a of s.schema.runtimeArtifacts || []) {
-          const p = String(a && a.path || '').trim().replace(/^\//, '').replace(/#.*$/, '');
+          const p = String((typeof a === 'string' ? a : a && a.path) || '').trim().replace(/^\//, '').replace(/#.*$/, '');
           if (!p || /^[a-z]+:\/\//i.test(p)) continue;
           const ok = p.includes('*') ? repo.files.some((f) => globRe(p).test(f)) : repoHas(repo, p);
           if (!ok) fail({ file: s.rel, msg: `${app.name}: runtime artifact \`${p}\` does not exist`, key: `${app.name}|${p}` });
@@ -226,7 +270,7 @@ export const sparcRules = [
       };
       const byDir = new Map();
       for (const f of repo.files) {
-        if (NOT_INVENTORY.some((re) => re.test(f)) || covered(f)) continue;
+        if (NOT_INVENTORY.some((re) => re.test(f)) || (!f.includes('/') && (ENTRY_MD.test(f) || /^\./.test(f))) || f.startsWith('.github/') || covered(f)) continue;
         const d = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '.';
         byDir.set(d, (byDir.get(d) || 0) + 1);
       }
@@ -265,9 +309,9 @@ export const sparcRules = [
           const close = () => {
             if (!entry) return;
             const miss = [];
-            if (!entry.Actor) miss.push('Actor');
-            if (!entry.Time) miss.push('Time'); else if (!/^\d{2}:\d{2}:\d{2}\b/.test(entry.Time)) miss.push('Time (HH:mm:ss)');
-            if (!entry.Changed) miss.push('Changed');
+            if (!('Actor' in entry)) miss.push('Actor');
+            if (!('Time' in entry)) miss.push('Time'); else if (!/(^|[^\d])\d{2}:\d{2}:\d{2}\b/.test(entry.Time)) miss.push('Time (HH:mm:ss)');
+            if (!('Changed' in entry)) miss.push('Changed');
             if (miss.length) fail({ file: rel, line: entry.line, msg: `request "${entry.title.slice(0, 50)}" has no ${miss.join(', ')}`, key: `${rel}|${entry.title}` });
           };
           ls.forEach((l, i) => {
@@ -275,7 +319,7 @@ export const sparcRules = [
             if (h) { close(); entry = { title: h[1], line: i + 1 }; return; }
             if (/^#{1,3}\s/.test(l)) { close(); entry = null; return; }
             const m = entry && l.match(/^\s*[-*]\s+\**(Actor|Time|Changed)\**\s*:\s*\**\s*(.*)$/);
-            if (m && !entry[m[1]]) entry[m[1]] = m[2].trim();
+            if (m && !(m[1] in entry)) entry[m[1]] = m[2].trim();
           });
           close();
         }
