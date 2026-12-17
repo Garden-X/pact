@@ -1,6 +1,6 @@
 # PACT INSTALL
 
-> For: PACT 2.0
+> For: PACT 2.1
 > Purpose: install or verify the PACT project-maintenance layer
 > Updated: 2026-10-29 05:25:10 UTC+00:00
 

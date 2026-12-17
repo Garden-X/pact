@@ -1,7 +1,7 @@
 # Protocol for Agent Coordination and Tasks
 
-> Version: 2.0
-> Updated: 2026-10-26 01:52:14 UTC+00:00
+> Version: 2.1
+> Updated: 2026-12-17 01:10:00 UTC+00:00
 > Status: release prepared
 > Purpose: project maintenance for AI-assisted development
 > Release title: improved workflow and project syncronization
@@ -22,6 +22,8 @@ Source repositories:
 Compatibility:
 
 - PACT expects a SPARC `01.03`-compatible project-truth binding or newer.
+- The Conformance Check measures against SPARC `01.07` conformance rules;
+  older bindings are checked too, and rules they predate are reported.
 - In a PACT-installed Agent OS, SPARC-generated live project-truth files are
   mounted under `/ai/docs`.
 - If an attached SPARC package describes its generated docs root as `/docs`,
@@ -1007,6 +1009,9 @@ Cache lives in:
 
 Scripts and adapters support PACT. They do not govern SPARC project truth.
 
+`/ai/pact/scripts/conformance/` holds the Conformance Check runner (see
+[Conformance Check](#conformance-check)).
+
 Scripts and adapters are freeform support artifacts unless a project defines a
 local convention for them. There is no canonical `script.tpl.md` or
 `adapter.tpl.md` in this package.
@@ -1083,6 +1088,84 @@ Agents may use external reasoning, recursive decomposition, or sandbox
 libraries as implementation support only when the license and owner policy
 allow it. Their intermediate outputs are still cache. They do not become PACT
 authority or SPARC project truth until promoted through the proper files.
+
+## Conformance Check
+
+PACT and SPARC are followed first; code is then measured against them. "I
+checked it" is not evidence. The Conformance Check is the evidence: a runner
+that reads the installed protocols, the SPARC live contracts and the code, and
+reports per rule what matches and what does not.
+
+### Order of work
+
+1. Read PACT and the SPARC live contracts for the area being changed.
+2. Write or update the responsible SPARC live contract, and the PACT plan
+   (shape, `LOGIC-DRAFT.md`, `TASKS.md`) when the work needs one. Commit and
+   push the documentation before the code.
+3. Write the code.
+4. Run the Conformance Check and attach its summary to the task's Done record,
+   the gate handoff and any report to the owner.
+
+An agent does not report work as verified, matched or "звірено" without a
+Conformance Check run on the exact candidate.
+
+### Runner
+
+```txt
+node ai/pact/scripts/conformance/pact-check.mjs [options]
+```
+
+The runner is a PACT script: plain Node.js 22 or newer, no dependencies, no
+network unless asked. It implements the SPARC `Conformance` rules
+(`SPARC-Cxx`, `SPARC-Xxx`), the PACT rules below and any project rules the
+repository registers. Options:
+
+| Option | Meaning |
+|---|---|
+| `--repo <path>` | repository to check (default: current directory) |
+| `--with <path>` | add a sibling repository to the workspace (repeatable) |
+| `--workspace <dir>` | add every folder in `<dir>` that has `ai/docs` |
+| `--sparc <path>`, `--pact <path>` | reference packages for version rules |
+| `--range <base>..<head>` | change range for the docs-first rules |
+| `--baseline <file>` | known findings (default `ai/pact/context/conformance/BASELINE.json`) |
+| `--update-baseline` | write current findings as the baseline (owner decision only) |
+| `--json`, `--md <file>` | machine report; Markdown report for CI summaries |
+| `--strict` | warnings also fail the run |
+
+Exit code `0` means no new failure; `1` means at least one new failure; `2`
+means the runner could not run.
+
+### PACT rules
+
+| ID | Rule | Verdict when broken |
+|---|---|---|
+| PACT-C01 | The installed PACT package `Version` equals the reference PACT package. | warn |
+| PACT-C02 | The repository's agent entry file (`AGENTS.md` or `CLAUDE.md`) binds agents to `/ai/pact/agents/AGENTS.md` and to `/ai/sparc/SPARC.md`. | fail |
+| PACT-C03 | `STATE.md`, `TASKS.md` and `LOGIC-DRAFT.md` exist under `/ai/pact/context/state/`. | warn |
+| PACT-C04 | Docs first. In a checked change range, a change to files outside `/ai/` comes with a change to the SPARC docs root or to PACT plan files (`/ai/pact/context/`) in the same range. A commit may carry the trailer `Docs-Exempt: <reason>`; the report lists every exemption. | fail |
+| PACT-C05 | Docs before code. In a checked change range, the first commit that touches documentation is not later than the first commit that touches code. | warn |
+
+### Known findings (baseline)
+
+A repository adopting the check usually starts with existing gaps. The
+baseline file lists them by rule and finding key, so the check blocks new
+failures without hiding old ones:
+
+- the report always lists every finding and marks baseline ones as known;
+- a finding that disappears is reported as fixed and leaves the baseline at
+  the next owner-approved update;
+- an agent never adds a finding to the baseline to make a run pass; only an
+  owner instruction does, and the commit message cites it.
+
+### Gate and CI
+
+Each repository runs the check on every push and pull request
+(`.github/workflows/pact-check.yml`). A pull request is checked with its
+change range for PACT-C04 and PACT-C05. Cross-repository rules run when the
+sibling repositories are reachable; otherwise they are reported as skipped,
+never as passed. A gate does not close with a new failure.
+
+Results are disposable evidence. They are not written into `/ai/docs`.
 
 ## Forbidden Mixing
 

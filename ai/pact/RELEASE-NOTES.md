@@ -1,4 +1,18 @@
-# PACT 2.0
+# PACT 2.1
+
+Title: conformance check
+
+updated: 2026-12-17 01:10:00 UTC+00:00
+status: draft
+
+PACT 2.1 adds the Conformance Check: agents follow PACT and SPARC first, then
+measure code against them with one command instead of claiming a manual check.
+The runner lives in `scripts/conformance/`, implements SPARC 01.07
+conformance rules plus PACT-C01..C05 (installed version, agent binding, state
+files, docs first, docs before code), supports cross-repository workspaces,
+a known-findings baseline and CI. No template version changed.
+
+## PACT 2.0
 
 Title: improved workflow and project syncronization
 
