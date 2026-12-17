@@ -1,0 +1,53 @@
+# PACT Conformance Check (PACT 2.1). Installed as .github/workflows/pact-check.yml.
+# Cross-repository rules need the sibling repositories. Add a repository secret
+# PACT_CHECK_TOKEN (read access to the siblings) and list them in SIBLINGS.
+name: pact-check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      PACT_CHECK_TOKEN: ${{ secrets.PACT_CHECK_TOKEN }}
+      SIBLINGS: ""   # e.g. "Garden-X/1garden Garden-X/1garden-forge Garden-X/1garden-seeds"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ws/self
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Reference protocols
+        run: |
+          git clone --depth 1 https://github.com/Garden-X/sparc.git ref/sparc
+          git clone --depth 1 https://github.com/Garden-X/pact.git ref/pact
+      - name: Sibling repositories
+        if: env.PACT_CHECK_TOKEN != '' && env.SIBLINGS != ''
+        run: |
+          self="${GITHUB_REPOSITORY,,}"
+          for s in $SIBLINGS; do
+            [ "${s,,}" = "$self" ] && continue
+            git clone --depth 1 "https://x-access-token:${PACT_CHECK_TOKEN}@github.com/${s}.git" "ws/${s#*/}" \
+              || echo "::warning::could not clone ${s}; cross-repository rules will skip it"
+          done
+      - name: Change range
+        id: range
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "range=${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            echo "range=${{ github.event.before }}..${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Conformance Check
+        working-directory: ws/self
+        run: |
+          args="--workspace .. --sparc ../../ref/sparc --pact ../../ref/pact --md $GITHUB_STEP_SUMMARY"
+          [ -n "${{ steps.range.outputs.range }}" ] && args="$args --range ${{ steps.range.outputs.range }}"
+          node ai/pact/scripts/conformance/pact-check.mjs $args
