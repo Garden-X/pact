@@ -1,6 +1,6 @@
 # Conformance Check runner
 
-updated: 2026-12-17 01:12:00 UTC+00:00
+updated: 2026-12-19 02:45:00 UTC+00:00
 
 Normative rules: [PACT Conformance Check](../../PACT.md#conformance-check) and
 SPARC `Conformance` (SPARC 01.07). This folder is the runner; it does not
@@ -10,6 +10,7 @@ define rules of its own.
 node ai/pact/scripts/conformance/pact-check.mjs                 # this repository
 node ai/pact/scripts/conformance/pact-check.mjs --workspace ..  # with siblings
 node ai/pact/scripts/conformance/pact-check.mjs --range origin/main..HEAD
+node ai/pact/scripts/conformance/pact-check.mjs --base origin/main   # whole branch
 node ai/pact/scripts/conformance/self-test.mjs                  # runner tests
 ```
 

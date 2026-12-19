@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PACT_CHECK_TOKEN: ${{ secrets.PACT_CHECK_TOKEN }}
-      SIBLINGS: ""   # e.g. "Garden-X/1garden Garden-X/1garden-forge Garden-X/1garden-seeds"
+      SIBLINGS: ""   # e.g. "Garden-X/1garden Garden-X/1garden-forge Garden-X/1garden-seeds-android"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,17 +37,30 @@ jobs:
             git clone --depth 1 "https://x-access-token:${PACT_CHECK_TOKEN}@github.com/${s}.git" "ws/${s#*/}" \
               || echo "::warning::could not clone ${s}; cross-repository rules will skip it"
           done
+      # PACT-C04/C05 read the whole change (PACT.md "Gate and CI"):
+      # pull request base..head; push to a working branch = the whole branch
+      # from its merge base with the default branch; push to the default
+      # branch = the commits that landed.
       - name: Change range
         id: range
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "range=${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            echo "range=${{ github.event.before }}..${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "args=--range $PR_BASE..$PR_HEAD" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "push" ] && [ -n "$DEFAULT" ] && [ "$REF" != "refs/heads/$DEFAULT" ]; then
+            echo "args=--base origin/$DEFAULT" >> "$GITHUB_OUTPUT"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            echo "args=--range $BEFORE..$AFTER" >> "$GITHUB_OUTPUT"
           fi
       - name: Conformance Check
         working-directory: ws/self
         run: |
-          args="--workspace .. --sparc ../../ref/sparc --pact ../../ref/pact --md $GITHUB_STEP_SUMMARY"
-          [ -n "${{ steps.range.outputs.range }}" ] && args="$args --range ${{ steps.range.outputs.range }}"
+          args="--workspace .. --sparc ../../ref/sparc --pact ../../ref/pact --md $GITHUB_STEP_SUMMARY ${{ steps.range.outputs.args }}"
           node ai/pact/scripts/conformance/pact-check.mjs $args

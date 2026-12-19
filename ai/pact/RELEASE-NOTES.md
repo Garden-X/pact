@@ -12,6 +12,11 @@ conformance rules plus PACT-C01..C05 (installed version, agent binding, state
 files, docs first, docs before code), supports cross-repository workspaces,
 a known-findings baseline and CI. No template version changed.
 
+2026-12-19 02:45:00 UTC+00:00: on a push to a working branch, CI checks
+PACT-C04/C05 over the whole branch from its merge base with the default branch
+(new runner option `--base <ref>`), not over the single push. A docs push
+followed by a code push no longer fails docs first. Shape 2026-12-19-Branch-Range.
+
 ## PACT 2.0
 
 Title: improved workflow and project syncronization
