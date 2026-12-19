@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PACT_CHECK_TOKEN: ${{ secrets.PACT_CHECK_TOKEN }}
-      SIBLINGS: ""   # e.g. "Garden-X/1garden Garden-X/1garden-forge Garden-X/1garden-seeds"
+      SIBLINGS: ""   # e.g. "Garden-X/1garden Garden-X/1garden-forge Garden-X/1garden-seeds-android"
     steps:
       - uses: actions/checkout@v4
         with:
