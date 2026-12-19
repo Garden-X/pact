@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildWorkspace } from './lib/workspace.mjs';
+import { git } from './lib/util.mjs';
 import { coreRules, loadProjectRules, runRules, readBaseline, applyBaseline, writeBaseline } from './lib/engine.mjs';
 import { textReport, mdReport, jsonReport, summary } from './lib/report.mjs';
 
@@ -14,6 +15,8 @@ const USAGE = `usage: node ai/pact/scripts/conformance/pact-check.mjs [options]
   --sparc <path>         reference SPARC package (folder with SPARC.md)
   --pact <path>          reference PACT package (folder with ai/pact/PACT.md)
   --range <base>..<head> change range for the docs-first rules
+  --base <ref>           change range = commits on HEAD not on <ref>, from the
+                         merge base (whole branch); exclusive with --range
   --rule <id>            run only this rule (repeatable)
   --baseline <file>      known findings (default ai/pact/context/conformance/BASELINE.json)
   --update-baseline      write current findings as the baseline (owner decision only)
@@ -35,6 +38,7 @@ function parse(argv) {
       case '--sparc': o.sparcRef = val(); break;
       case '--pact': o.pactRef = val(); break;
       case '--range': o.range = val(); break;
+      case '--base': o.base = val(); break;
       case '--rule': o.rule.push(val()); break;
       case '--baseline': o.baseline = val(); break;
       case '--update-baseline': o.updateBaseline = true; break;
@@ -53,8 +57,17 @@ async function main() {
   let opts;
   try { opts = parse(process.argv.slice(2)); } catch (e) { console.error(e.message + '\n' + USAGE); return 2; }
   if (opts.help) { console.log(USAGE); return 0; }
+  if (opts.base && opts.range) { console.error('--base and --range are exclusive\n' + USAGE); return 2; }
   if (!fs.existsSync(opts.repo)) { console.error(`no such repository: ${opts.repo}`); return 2; }
   const ws = buildWorkspace({ repoPath: opts.repo, withPaths: opts.with, workspaceDirs: opts.workspace });
+  if (opts.base) {
+    // whole branch: from the merge base with <ref> to HEAD (PACT.md "Gate and CI")
+    try {
+      const head = git(ws.main.root, ['rev-parse', 'HEAD']).trim();
+      const mb = git(ws.main.root, ['merge-base', opts.base, head]).trim();
+      opts.range = `${mb}..${head}`;
+    } catch { opts.rangeSkip = `no merge base with ${opts.base} is readable here`; }
+  }
   // reference packages default to the workspace copies of Garden-X/sparc and Garden-X/pact
   for (const [k, name, probe] of [['sparcRef', 'sparc', 'SPARC.md'], ['pactRef', 'pact', 'ai/pact/PACT.md']]) {
     if (opts[k]) continue;

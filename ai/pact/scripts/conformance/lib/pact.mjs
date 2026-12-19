@@ -48,7 +48,7 @@ export const pactRules = [
   {
     id: 'PACT-C04', title: 'Docs first: code changes come with documentation changes', scope: 'repo',
     run({ repo, opts, fail, skip, note }) {
-      if (!opts.range) return skip('no change range given (--range base..head)');
+      if (!opts.range) return skip(opts.rangeSkip || 'no change range given (--range base..head or --base ref)');
       let commits;
       try { commits = rangeCommits(repo, opts.range); } catch (e) { return skip(`change range ${opts.range} is not readable here`); }
       const code = commits.flatMap((c) => c.files).filter(isCode);
@@ -62,7 +62,7 @@ export const pactRules = [
   {
     id: 'PACT-C05', title: 'Docs before code: documentation is committed first', scope: 'repo',
     run({ repo, opts, warn, skip }) {
-      if (!opts.range) return skip('no change range given (--range base..head)');
+      if (!opts.range) return skip(opts.rangeSkip || 'no change range given (--range base..head or --base ref)');
       let commits;
       try { commits = rangeCommits(repo, opts.range); } catch { return skip(`change range ${opts.range} is not readable here`); }
       const firstCode = commits.findIndex((c) => c.files.some(isCode));

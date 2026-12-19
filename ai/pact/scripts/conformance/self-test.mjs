@@ -130,6 +130,36 @@ commit(good, { 'src/c.js': '3' }, 'hotfix\n\nDocs-Exempt: typo in a constant');
 const r5 = sh(good, 'rev-parse', 'HEAD').trim();
 expect('exempt', run(good, ['--range', `${r4}..${r5}`]), 'PACT-C04', 'pass');
 
+// 4b. whole branch from the merge base (--base), the Forge order of 2026-12-19:
+// a docs-only push then a code-only push on a working branch
+const mainTip = sh(good, 'rev-parse', 'HEAD').trim();
+sh(good, 'branch', '-q', 'trunk', mainTip);
+sh(good, 'checkout', '-q', '-b', 'work');
+const d1 = commit(good, { 'ai/pact/context/state/TASKS.md': 't2' }, 'docs push');
+const c1 = commit(good, { '.github/workflows/x.yml': 'on: push\n' }, 'code push');
+expect('per-push range (old CI)', run(good, ['--range', `${d1}..${c1}`]), 'PACT-C04', 'fail');
+const wb = run(good, ['--base', 'trunk']);
+expect('whole branch, docs then code', wb, 'PACT-C04', 'pass');
+expect('whole branch, docs then code', wb, 'PACT-C05', 'pass');
+if (wb.j.range === `${mainTip}..${c1}`) passed++; else { failed++; console.log('✗ --base: range is not merge-base..HEAD'); }
+sh(good, 'checkout', '-q', '-b', 'late', 'trunk');
+commit(good, { 'src/late.js': '1' }, 'code first');
+commit(good, { 'ai/docs/notes/logic/LOGIC.md': md('logic late') }, 'docs later');
+const lb = run(good, ['--base', 'trunk']);
+expect('whole branch, code before docs', lb, 'PACT-C04', 'pass');
+expect('whole branch, code before docs', lb, 'PACT-C05', 'warn');
+sh(good, 'checkout', '-q', '-b', 'nodocs', 'trunk');
+commit(good, { 'src/nodocs.js': '1' }, 'code only');
+expect('whole branch, code without docs', run(good, ['--base', 'trunk']), 'PACT-C04', 'fail');
+sh(good, 'checkout', '-q', '-b', 'merged', 'work');
+sh(good, 'checkout', '-q', 'trunk'); commit(good, { 'src/trunk.js': '1' }, 'trunk code without docs (already checked on trunk)');
+sh(good, 'checkout', '-q', 'merged'); sh(good, 'merge', '-q', '--no-edit', 'trunk');
+expect('whole branch after merging trunk in', run(good, ['--base', 'trunk']), 'PACT-C04', 'pass');
+expect('unknown base', run(good, ['--base', 'no-such-ref']), 'PACT-C04', 'skip');
+const both = (() => { try { execFileSync(process.execPath, [CLI, '--repo', good, '--base', 'trunk', '--range', 'a..b'], { stdio: 'ignore' }); return 0; } catch (e) { return e.status; } })();
+if (both === 2) passed++; else { failed++; console.log('✗ --base with --range: expected exit 2, got', both); }
+sh(good, 'checkout', '-q', 'trunk');
+
 // 5. cross-repository rules
 const hub = repo('hub', base({ ...app('notes', { schema: schema('notes', '{ id: { type: "string" }, tag: { type: "string" } }') }), 'ai/docs/PLATFORM-LOGIC.md': md('platform').replace('version: 1.0', 'version: 3.31') }), 'T/hub');
 const child = repo('child', base({

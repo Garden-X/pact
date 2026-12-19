@@ -17,7 +17,7 @@ export function textReport(ws, opts, results, fixed, max = 8) {
   const out = [];
   const s = summary(results, fixed);
   out.push(`PACT Conformance Check  ${ws.main.slug}`);
-  out.push(`workspace: ${ws.repos.map((r) => r.name).join(', ')}${opts.range ? `   range: ${opts.range}` : ''}`);
+  out.push(`workspace: ${ws.repos.map((r) => r.name).join(', ')}${opts.range ? `   range: ${opts.range}${opts.base ? ` (--base ${opts.base})` : ''}` : ''}`);
   out.push('');
   for (const r of results) {
     const tail = r.verdict === 'skip' ? `  (${r.skipped})` : r.findings.length ? `  (${r.findings.length}${r.findings.some((f) => f.known) ? `, ${r.findings.filter((f) => f.known).length} known` : ''})` : '';
@@ -40,7 +40,7 @@ export function mdReport(ws, opts, results, fixed, max = 15) {
   out.push(`## PACT Conformance Check — ${ws.main.slug}`);
   out.push('');
   out.push(`${s.newFails ? '❌' : '✅'} **${s.newFails} new failure(s)**, ${s.newWarns} new warning(s), ${s.known} known, ${s.fixed} fixed since baseline.`);
-  out.push(`Workspace: ${ws.repos.map((r) => '`' + r.name + '`').join(', ')}${opts.range ? ` · range \`${opts.range}\`` : ''}`);
+  out.push(`Workspace: ${ws.repos.map((r) => '`' + r.name + '`').join(', ')}${opts.range ? ` · range \`${opts.range}\`${opts.base ? ` (--base \`${opts.base}\`)` : ''}` : ''}`);
   out.push('');
   out.push('| | Rule | Check | Findings |');
   out.push('|---|---|---|---|');
