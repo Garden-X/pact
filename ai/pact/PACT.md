@@ -1,7 +1,7 @@
 # Protocol for Agent Coordination and Tasks
 
 > Version: 2.1
-> Updated: 2026-12-17 01:15:09 UTC+00:00
+> Updated: 2026-12-19 02:45:00 UTC+00:00
 > Status: release prepared
 > Purpose: project maintenance for AI-assisted development
 > Release title: improved workflow and project syncronization
@@ -1129,6 +1129,7 @@ repository registers. Options:
 | `--rule <id>` | run only the named rule (repeatable) |
 | `--sparc <path>`, `--pact <path>` | reference packages for version rules |
 | `--range <base>..<head>` | change range for the docs-first rules |
+| `--base <ref>` | change range = commits on `HEAD` that are not on `<ref>`, from their merge base (whole branch); exclusive with `--range` |
 | `--baseline <file>` | known findings (default `ai/pact/context/conformance/BASELINE.json`) |
 | `--update-baseline` | write current findings as the baseline (owner decision only) |
 | `--json`, `--md <file>` | machine report; Markdown report for CI summaries |
@@ -1166,8 +1167,19 @@ failures without hiding old ones:
 ### Gate and CI
 
 Each repository runs the check on every push and pull request
-(`.github/workflows/pact-check.yml`). A pull request is checked with its
-change range for PACT-C04 and PACT-C05. Cross-repository rules run when the
+(`.github/workflows/pact-check.yml`). PACT-C04 and PACT-C05 read the whole
+change, never one push of it:
+
+- a pull request is checked with its range `base..head`;
+- a push to any branch other than the default branch is checked with
+  `--base origin/<default>`, the whole branch from its merge base, so a
+  docs-only push followed by a code-only push passes, and a branch's first
+  push is checked too;
+- a push to the default branch is checked with `before..sha`, the commits
+  that landed.
+
+If the base or merge base cannot be read, PACT-C04 and PACT-C05 are skipped,
+never passed. Cross-repository rules run when the
 sibling repositories are reachable; otherwise they are reported as skipped,
 never as passed. A gate does not close with a new failure.
 
